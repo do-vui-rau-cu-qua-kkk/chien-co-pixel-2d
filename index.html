@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>Chiến Cơ Pixel 2D</title>
+<style>
+  :root{--bg:#090d16;--panel:#121a2b;--line:#2b3d61;--txt:#eaf2ff;--mut:#9ab0d4;--acc:#38bdf8;--gold:#fbbf24;--bad:#fb7185;--ok:#34d399}
+  *{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none;font-family:"Courier New",ui-monospace,monospace}
+  html,body{height:100%;background:var(--bg);color:var(--txt);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  #app{position:relative;width:min(520px,100vw);height:min(860px,100vh);border:3px solid var(--line);border-radius:14px;overflow:hidden;background:#07101f;box-shadow:0 24px 70px #000a}
+  canvas{display:block;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
+  .hud{position:absolute;top:0;left:0;right:0;padding:8px 10px;display:flex;justify-content:space-between;gap:6px;pointer-events:none;z-index:3;font-size:12px;font-weight:700}
+  .chip{background:#091224cc;border:1px solid #3c5685;border-radius:7px;padding:4px 8px;backdrop-filter:blur(3px)}
+  .bar{display:inline-block;width:72px;height:8px;background:#ffffff24;vertical-align:middle;margin-left:5px;border-radius:3px;overflow:hidden}
+  .bar>i{display:block;height:100%;background:linear-gradient(90deg,#fb7185,#34d399);width:100%}
+  .boss-ui{position:absolute;top:40px;left:14px;right:14px;display:none;z-index:3;pointer-events:none}
+  .boss-ui.on{display:block}
+  .boss-ui b{display:block;text-align:center;font-size:11px;color:#fda4af;margin-bottom:3px;text-shadow:0 2px 0 #000}
+  .boss-bar{height:10px;background:#0009;border:1px solid #fb7185;border-radius:4px;overflow:hidden}
+  .boss-bar>i{display:block;height:100%;background:linear-gradient(90deg,#e11d48,#f59e0b);width:100%}
+  .skills{position:absolute;bottom:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:6px;z-index:3}
+  .skills .left,.skills .right{display:flex;gap:5px;flex-wrap:wrap}
+  button{background:#182640;color:var(--txt);border:1px solid #48669c;border-radius:7px;padding:6px 9px;font-size:11px;font-weight:700;cursor:pointer}
+  button:hover:not(:disabled){border-color:var(--acc)}
+  button:disabled{opacity:.42;cursor:not-allowed}
+  button.on{background:#0f5132;border-color:var(--ok)}
+  button.pri{background:linear-gradient(180deg,#0284c7,#0369a1);border-color:#7dd3fc}
+  .screen{position:absolute;inset:0;background:#08101ef0;z-index:10;display:none;flex-direction:column;padding:14px;gap:10px;overflow:auto}
+  .screen.on{display:flex}
+  .top-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  h1{font-size:22px;color:#7dd3fc;text-shadow:0 2px 0 #000}
+  h2{font-size:15px;color:var(--gold)}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px;display:flex;flex-direction:column;gap:5px;font-size:11px}
+  .card .name{font-size:12px;font-weight:700;color:#bae6fd}
+  .mut{color:var(--mut)}
+  .gold{color:var(--gold)}
+  .list{display:flex;flex-direction:column;gap:6px;font-size:11px}
+  .row{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 9px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .toast{position:absolute;top:72px;left:50%;transform:translateX(-50%);background:#0f172ae6;border:1px solid var(--gold);color:var(--gold);padding:5px 12px;border-radius:999px;font-size:11px;font-weight:700;z-index:20;opacity:0;pointer-events:none;transition:.2s}
+  .toast.on{opacity:1}
+  select{background:#182640;color:var(--txt);border:1px solid #48669c;border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="c" width="320" height="520"></canvas>
+  <div id="toast" class="toast"></div>
+
+  <div class="hud">
+    <div class="chip">HP<span class="bar"><i id="hpBar"></i></span> <span id="hpTxt">100</span></div>
+    <div class="chip">🪙<span id="coinTxt">0</span> ⭐<span id="scoreTxt">0</span></div>
+    <div class="chip" id="mapTxt">M1</div>
+  </div>
+
+  <div id="bossUi" class="boss-ui">
+    <b id="bossName">BOSS</b>
+    <div class="boss-bar"><i id="bossBar"></i></div>
+  </div>
+
+  <div class="skills">
+    <div class="left">
+      <button id="skShield" type="button">🛡 Khiên</button>
+      <button id="skBomb" type="button">💥 Bom</button>
+      <button id="skOver" type="button">⚡ Liên tục</button>
+    </div>
+    <div class="right">
+      <button id="btnAuto" class="on" type="button">AUTO</button>
+      <button id="btnSnd" class="on" type="button">🔊</button>
+      <button id="btnPause" type="button">⏸</button>
+    </div>
+  </div>
+
+  <!-- MENU CHÍNH -->
+  <div id="scrMenu" class="screen on">
+    <div class="top-row">
+      <h1>CHIẾN CƠ PIXEL 2D</h1>
+      <span class="chip gold">🪙 <span id="mCoins">0</span></span>
+    </div>
+    <div class="card">
+      <div>Bản đồ:
+        <select id="selMap">
+          <option value="ocean">1. Đại Dương</option>
+          <option value="desert">2. Sa Mạc</option>
+          <option value="space">3. Không Gian</option>
+          <option value="final">4. Boss Cuối (Đặc Biệt)</option>
+        </select>
+        Đạn:
+        <select id="selWeapon">
+          <option value="normal">Thường</option>
+          <option value="laser">Laser</option>
+          <option value="missile">Tên lửa</option>
+          <option value="spread">Đạn lan</option>
+          <option value="pierce">Đạn xuyên</option>
+        </select>
+      </div>
+      <div class="mut">WASD/Mũi tên/Kéo chạm di chuyển · Space/Chuột bắn · P tạm dừng · Tự lưu khi thoát</div>
+    </div>
+    <div class="grid2">
+      <button id="btnPlay" class="pri" type="button">▶ Vào Trận</button>
+      <button id="btnResumeSave" type="button" disabled>↺ Tiếp Tục Lưu</button>
+    </div>
+    <div class="tabs">
+      <button data-tab="hangar" type="button">✈ 20 Máy Bay</button>
+      <button data-tab="shop" type="button">🛒 Cửa Hàng</button>
+      <button data-tab="quests" type="button">🏆 Nhiệm Vụ</button>
+      <button data-tab="rank" type="button">📊 Xếp Hạng</button>
+    </div>
+    <div id="tabBody" class="list"></div>
+  </div>
+
+  <!-- TẠM DỪNG -->
+  <div id="scrPause" class="screen" style="justify-content:center;align-items:center;text-align:center">
+    <h1>TẠM DỪNG</h1>
+    <p class="mut">Trận đấu đã được lưu tự động.</p>
+    <div class="grid2" style="width:260px">
+      <button id="btnCont" class="pri" type="button">Tiếp tục</button>
+      <button id="btnSaveQuit" type="button">Lưu & Thoát</button>
+    </div>
+  </div>
+
+  <!-- KẾT THÚC -->
+  <div id="scrOver" class="screen" style="justify-content:center;align-items:center;text-align:center">
+    <h1 id="overTitle">HẾT TRẬN</h1>
+    <div class="card" id="overBox" style="width:290px"></div>
+    <div class="grid2" style="width:290px">
+      <button id="btnRetry" class="pri" type="button">Chơi lại</button>
+      <button id="btnMenu" type="button">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SAVE_KEY = 'pixel_plane_v1_save';
+const RUN_KEY  = 'pixel_plane_v1_run';
+
+const MAPS = {
+  ocean:  { name:'Đại Dương',  bg1:'#06294a', bg2:'#0d5c8a', accent:'#38bdf8', waveBoss:3, phases:2, mult:1.0 },
+  desert: { name:'Sa Mạc',     bg1:'#5c3317', bg2:'#b56b27', accent:'#fbbf24', waveBoss:3, phases:2, mult:1.35 },
+  space:  { name:'Không Gian', bg1:'#09061a', bg2:'#21104a', accent:'#c084fc', waveBoss:3, phases:3, mult:1.75 },
+  final:  { name:'Boss Cuối',  bg1:'#1d0714', bg2:'#4c0d24', accent:'#fb7185', waveBoss:1, phases:4, mult:2.4 }
+};
+
+const WEAPONS = {
+  normal:  { name:'Đạn thường', cd:.18, dmg:12, color:'#e0f2fe' },
+  laser:   { name:'Đạn laser',   cd:.14, dmg:10, color:'#22d3ee' },
+  missile: { name:'Tên lửa',    cd:.34, dmg:28, color:'#fb923c' },
+  spread:  { name:'Đạn lan',    cd:.25, dmg:9,  color:'#fde047' },
+  pierce:  { name:'Đạn xuyên',  cd:.24, dmg:15, color:'#f472b6' }
+};
+
+// 20 loại máy bay / skin: chỉ số cao tiền cao, chỉ số thấp tiền thấp
+const PLANES = Array.from({length:20}, (_, i) => {
+  const tier = i + 1;
+  const hp = 80 + i * 16;
+  const spd = 145 + i * 5;
+  const atk = 10 + i * 3;
+  const price = i === 0 ? 0 : Math.round(120 * Math.pow(1.24, i));
+  const hue = (i * 29) % 360;
+  const perks = ['Cân bằng','Hút xu','Giáp dày','Đạn đôi','Tốc chiến','Sát thủ'];
+  return { id:i, name:`MK-${tier} ${['Scout','Falcon','Viper','Nova','Titan','Apex'][i%6]}`, hp, spd, atk, price, hue, perk:perks[i%perks.length] };
+});
+
+const defaultSave = () => ({
+  coins: 150, owned: [0], equipped: 0,
+  upgDmg: 0, upgRate: 0,
+  weapon: 'normal', map: 'ocean',
+  best: 0, kills: 0, bosses: 0, runs: 0,
+  leaderboard: [
+    { name:'ACE-1', score:2500 }, { name:'SKY-2', score:1400 }, { name:'JET-3', score:700 }
+  ],
+  claimed: {}
+});
+
+let save = loadSave();
+function loadSave(){
+  try { return { ...defaultSave(), ...JSON.parse(localStorage.getItem(SAVE_KEY)||'{}') }; }
+  catch { return defaultSave(); }
+}
+function persistSave(){ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
+
+// Web Audio API (động cơ + súng + nổ)
+let actx=null, soundOn=true, engOsc=null, engGain=null;
+function ensureAudio(){
+  if(!soundOn) return;
+  if(!actx){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return;
+    actx = new AC();
+    engOsc = actx.createOscillator();
+    engGain = actx.createGain();
+    engOsc.type = 'sawtooth'; engOsc.frequency.value = 52;
+    engGain.gain.value = 0.0001;
+    engOsc.connect(engGain); engGain.connect(actx.destination); engOsc.start();
+  }
+  if(actx.state === 'suspended') actx.resume();
+}
+function beep(freq, dur, type='square', vol=.035){
+  if(!soundOn || !actx) return;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime + dur);
+  o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+}
+function setEngine(active){
+  if(!engGain || !actx) return;
+  engGain.gain.setTargetAtTime(active && soundOn ? .012 : .0001, actx.currentTime, .08);
+}
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const toastEl = document.getElementById('toast');
+function toast(msg){
+  toastEl.textContent = msg; toastEl.classList.add('on');
+  clearTimeout(toast._t); toast._t = setTimeout(()=>toastEl.classList.remove('on'), 1500);
+}
+
+let mode = 'menu'; // menu | play | pause | over
+let autoShoot = true, pointerDown = false;
+const keys = new Set();
+let bgScroll = 0, shake = 0, lastT = 0;
+
+let run = null;
+function planeStats(){
+  const p = PLANES[save.equipped] || PLANES[0];
+  return {
+    p,
+    maxHp: p.hp + save.upgDmg * 10,
+    atkMult: 1 + p.atk * 0.04 + save.upgDmg * 0.14,
+    rateMult: 1 + save.upgRate * 0.12
+  };
+}
+
+function newRun(mapKey, weaponKey){
+  const st = planeStats();
+  return {
+    mapKey, weaponKey,
+    wave: 1, waveKills: 0, score: 0, runCoins: 0, kills: 0, bosses: 0,
+    diff: 1, spawnCd: .6,
+    cd:{ shield:0, bomb:0, over:0 },
+    player:{ x:W/2, y:H-76, hp:st.maxHp, maxHp:st.maxHp, fireCd:0, shieldTimer:0, overTimer:0, inv:0 },
+    bullets:[], eBullets:[], enemies:[], boss:null, pickups:[], fx:[]
+  };
+}
+
+function syncHud(){
+  const r = run;
+  if(!r) return;
+  document.getElementById('hpBar').style.width = `${Math.max(0, r.player.hp/r.player.maxHp*100)}%`;
+  document.getElementById('hpTxt').textContent = Math.ceil(r.player.hp);
+  document.getElementById('coinTxt').textContent = save.coins + r.runCoins;
+  document.getElementById('scoreTxt').textContent = r.score;
+  document.getElementById('mapTxt').textContent = `${MAPS[r.mapKey].name[0]}·W${r.wave}`;
+
+  document.getElementById('skShield').disabled = r.cd.shield > 0;
+  document.getElementById('skBomb').disabled   = r.cd.bomb > 0;
+  document.getElementById('skOver').disabled   = r.cd.over > 0;
+  document.getElementById('skShield').textContent = r.cd.shield>0 ? `🛡 ${r.cd.shield.toFixed(0)}s` : '🛡 Khiên';
+  document.getElementById('skBomb').textContent   = r.cd.bomb>0   ? `💥 ${r.cd.bomb.toFixed(0)}s`   : '💥 Bom';
+  document.getElementById('skOver').textContent   = r.cd.over>0   ? `⚡ ${r.cd.over.toFixed(0)}s`   : '⚡ Liên tục';
+
+  const bu = document.getElementById('bossUi');
+  if(r.boss){
+    bu.classList.add('on');
+    document.getElementById('bossName').textContent = `BOSS GĐ ${r.boss.phase}/${r.boss.maxPhases}`;
+    document.getElementById('bossBar').style.width = `${Math.max(0, r.boss.hp/r.boss.maxHp*100)}%`;
+  } else bu.classList.remove('on');
+}
+
+function showScreen(id){
+  ['scrMenu','scrPause','scrOver'].forEach(s=>document.getElementById(s).classList.toggle('on', s===id));
+}
+
+let activeTab = 'hangar';
+function renderMenu(){
+  document.getElementById('mCoins').textContent = save.coins;
+  document.getElementById('selMap').value = save.map;
+  document.getElementById('selWeapon').value = save.weapon;
+  document.getElementById('btnResumeSave').disabled = !localStorage.getItem(RUN_KEY);
+  const body = document.getElementById('tabBody');
+  body.innerHTML = '';
+
+  if(activeTab === 'hangar'){
+    body.className = 'grid2';
+    PLANES.forEach(p=>{
+      const own = save.owned.includes(p.id);
+      const eq = save.equipped === p.id;
+      const d = document.createElement('div'); d.className='card';
+      d.innerHTML = `<div class="name" style="color:hsl(${p.hue},85%,70%)">${p.name}</div>
+        <div class="mut">HP ${p.hp} · ATK ${p.atk} · SPD ${p.spd} · ${p.perk}</div>
+        <button type="button" class="${eq?'on':''}">${eq?'Đang dùng':own?'Trang bị':'Mua '+p.price+'🪙'}</button>`;
+      const b = d.querySelector('button');
+      b.onclick = ()=>{
+        if(own){ save.equipped = p.id; persistSave(); renderMenu(); toast('Đã trang bị '+p.name); }
+        else if(save.coins>=p.price){ save.coins-=p.price; save.owned.push(p.id); save.equipped=p.id; persistSave(); renderMenu(); beep(760,.12); }
+        else toast('Không đủ tiền!');
+      };
+      body.appendChild(d);
+    });
+  } else if(activeTab === 'shop'){
+    body.className = 'list';
+    const items = [
+      { title:`Nâng Sát Thương & Giáp (Lv.${save.upgDmg})`, cost:180*(save.upgDmg+1), fn:()=>{save.upgDmg++;} },
+      { title:`Nâng Tốc Độ Bắn (Lv.${save.upgRate})`,   cost:160*(save.upgRate+1), fn:()=>{save.upgRate++;} },
+      { title:'Gói Tiền Nhỏ (+300🪙 miễn phí test)',    cost:0, fn:()=>{save.coins+=300;} }
+    ];
+    items.forEach(it=>{
+      const r = document.createElement('div'); r.className='row';
+      r.innerHTML = `<span>${it.title}</span><button type="button">${it.cost?it.cost+'🪙':'Nhận'}</button>`;
+      r.querySelector('button').onclick = ()=>{
+        if(save.coins<it.cost) return toast('Thiếu tiền!');
+        save.coins-=it.cost; it.fn(); persistSave(); renderMenu(); beep(640,.1);
+      };
+      body.appendChild(r);
+    });
+  } else if(activeTab === 'quests'){
+    body.className = 'list';
+    const qs = [
+      { id:'k30', label:'Hạ 30 kẻ địch', ok:save.kills>=30, reward:250 },
+      { id:'b3',  label:'Hạ 3 Boss',      ok:save.bosses>=3, reward:500 },
+      { id:'s3k', label:'Kỷ lục 3000đ',   ok:save.best>=3000, reward:400 }
+    ];
+    qs.forEach(q=>{
+      const claimed = !!save.claimed[q.id];
+      const r = document.createElement('div'); r.className='row';
+      r.innerHTML = `<span>${q.label} <b>(+${q.reward}🪙)</b></span><button type="button" ${(!q.ok||claimed)?'disabled':''}>${claimed?'Đã nhận':q.ok?'Nhận':'Chưa đạt'}</button>`;
+      r.querySelector('button').onclick = ()=>{ save.claimed[q.id]=true; save.coins+=q.reward; persistSave(); renderMenu(); };
+      body.appendChild(r);
+    });
+  } else {
+    body.className = 'list';
+    save.leaderboard.slice(0,8).forEach((x,i)=>{
+      const r = document.createElement('div'); r.className='row';
+      r.innerHTML = `<span>#${i+1} ${x.name}</span><span class="gold">${x.score}</span>`;
+      body.appendChild(r);
+    });
+  }
+}
+
+function spawnEnemy(r){
+  const m = MAPS[r.mapKey].mult * r.diff;
+  const types = ['small','bomber','fast','magnet'];
+  const t = types[Math.floor(Math.random()*types.length)];
+  const cfg = {
+    small:  { hp:24, spd:65,  sz:10, pts:20,  coin:8  },
+    bomber: { hp:52, spd:42,  sz:14, pts:45,  coin:16 },
+    fast:   { hp:20, spd:118, sz:9,  pts:30,  coin:10 },
+    magnet: { hp:44, spd:50,  sz:13, pts:50,  coin:18 }
+  }[t];
+  r.enemies.push({
+    t, x:18+Math.random()*(W-36), y:-16, r:cfg.sz,
+    hp:cfg.hp*m, spd:cfg.spd*(0.9+r.diff*0.12),
+    pts:cfg.pts, coin:cfg.coin, shoot:1+Math.random()*1.4
+  });
+}
+
+function spawnBoss(r){
+  const m = MAPS[r.mapKey];
+  const maxPhases = m.phases;
+  const maxHp = Math.round(420 * m.mult * r.diff * maxPhases);
+  r.boss = { x:W/2, y:-40, ty:74, w:74, h:34, hp:maxHp, maxHp, phase:1, maxPhases, dir:1, shoot:1.1 };
+  toast('BOSS XUẤT HIỆN!');
+  beep(140,.35,'sawtooth',.06);
+}
+
+function fx(x,y,col,n=10){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, sp=25+Math.random()*95;
+    run.fx.push({ x,y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, life:.28+Math.random()*.25, col });
+  }
+}
+
+function fireWeapon(r){
+  const st = planeStats(), w = WEAPONS[r.weaponKey];
+  const p = r.player;
+  const dmg = w.dmg * st.atkMult * (p.overTimer>0 ? 1.35 : 1);
+  const mk = (x,y,vx,vy,pierce=false,homing=false)=>r.bullets.push({x,y,vx,vy,dmg,pierce,homing,col:w.color});
+  if(r.weaponKey==='normal') mk(p.x,p.y-14,0,-290);
+  else if(r.weaponKey==='laser') { mk(p.x-5,p.y-14,0,-390); mk(p.x+5,p.y-14,0,-390); }
+  else if(r.weaponKey==='missile') { mk(p.x-8,p.y-10,-25,-220,false,true); mk(p.x+8,p.y-10,25,-220,false,true); }
+  else if(r.weaponKey==='spread') [-.32,-.16,0,.16,.32].forEach(a=>mk(p.x,p.y-12,Math.sin(a)*260,-Math.cos(a)*260));
+  else mk(p.x,p.y-14,0,-310,true);
+  beep(r.weaponKey==='laser'?920:540,.04,'triangle',.025);
+}
+
+function hurtPlayer(r, dmg){
+  const p = r.player;
+  if(p.inv>0 || mode!=='play') return;
+  if(p.shieldTimer>0){ p.shieldTimer=0; p.inv=.6; toast('Khiên chặn đòn!'); return; }
+  p.hp -= dmg; p.inv = .75; shake = 8;
+  fx(p.x,p.y,'#fb7185',14); beep(120,.18,'sawtooth',.06);
+  if(p.hp<=0) finishRun(false);
+}
+
+function finishRun(win){
+  const r = run;
+  mode = 'over'; setEngine(false);
+  localStorage.removeItem(RUN_KEY);
+  const bonus = win ? 220 : Math.floor(r.score/25);
+  save.coins += r.runCoins + bonus;
+  save.kills += r.kills; save.bosses += r.bosses; save.runs++;
+  if(r.score>save.best) save.best = r.score;
+  save.leaderboard.push({ name:'YOU', score:r.score });
+  save.leaderboard.sort((a,b)=>b.score-a.score);
+  save.leaderboard = save.leaderboard.slice(0,8);
+  persistSave();
+
+  document.getElementById('overTitle').textContent = win ? 'CHIẾN THẮNG!' : 'MÁY BAY BỊ HẠ';
+  document.getElementById('overBox').innerHTML = `
+    <div>Điểm: <b>${r.score}</b> · Kỷ lục: <b class="gold">${save.best}</b></div>
+    <div>Tiền trận: <b class="gold">+${r.runCoins}🪙</b> · Thưởng: <b class="gold">+${bonus}🪙</b></div>
+    <div>Hạ địch: <b>${r.kills}</b> · Boss: <b>${r.bosses}</b></div>`;
+  showScreen('scrOver');
+}
+
+function useSkill(kind){
+  const r = run;
+  if(!r || mode!=='play' || r.cd[kind]>0) return;
+  if(kind==='shield'){ r.player.shieldTimer=7; r.cd.shield=16; toast('Khiên 7s!'); }
+  if(kind==='bomb'){
+    r.cd.bomb=22; shake=12;
+    r.enemies.forEach(e=>{ r.score+=e.pts; r.runCoins+=e.coin; r.kills++; fx(e.x,e.y,'#fbbf24',10); });
+    r.enemies=[]; r.eBullets=[];
+    if(r.boss){ r.boss.hp -= 160; fx(r.boss.x,r.boss.y,'#fb7185',20); }
+    toast('Bom toàn màn hình!'); beep(90,.3,'sawtooth',.07);
+  }
+  if(kind==='over'){ r.player.overTimer=6; r.cd.over=18; toast('Bắn liên tục!'); }
+}
+
+function update(dt){
+  const m = MAPS[run ? run.mapKey : save.map];
+  bgScroll = (bgScroll + (mode==='play'?75:24)*dt) % H;
+  if(mode!=='play' || !run) return;
+  const r = run, p = r.player, st = planeStats();
+
+  r.diff += dt * 0.025;
+  if(p.inv>0) p.inv-=dt;
+  if(p.shieldTimer>0) p.shieldTimer-=dt;
+  if(p.overTimer>0) p.overTimer-=dt;
+  ['shield','bomb','over'].forEach(k=>{ if(r.cd[k]>0) r.cd[k]=Math.max(0,r.cd[k]-dt); });
+
+  let dx=0, dy=0;
+  if(keys.has('ArrowLeft')||keys.has('KeyA')) dx--;
+  if(keys.has('ArrowRight')||keys.has('KeyD')) dx++;
+  if(keys.has('ArrowUp')||keys.has('KeyW')) dy--;
+  if(keys.has('ArrowDown')||keys.has('KeyS')) dy++;
+  if(dx||dy){ const l=Math.hypot(dx,dy); p.x+=(dx/l)*st.p.spd*dt; p.y+=(dy/l)*st.p.spd*dt; }
+  p.x=Math.max(14,Math.min(W-14,p.x)); p.y=Math.max(36,Math.min(H-44,p.y));
+
+  // Máy bay cảm từ hút nhẹ người chơi
+  r.enemies.forEach(e=>{
+    if(e.t==='magnet'){
+      const a=Math.atan2(e.y-p.y,e.x-p.x);
+      p.x+=Math.cos(a)*28*dt; p.y+=Math.sin(a)*16*dt;
+    }
+  });
+
+  p.fireCd -= dt;
+  if((autoShoot||pointerDown||keys.has('Space')) && p.fireCd<=0){
+    fireWeapon(r);
+    const base = WEAPONS[r.weaponKey].cd / st.rateMult;
+    p.fireCd = p.overTimer>0 ? base*.55 : base;
+  }
+
+  if(!r.boss){
+    r.spawnCd -= dt;
+    if(r.spawnCd<=0){ spawnEnemy(r); r.spawnCd = Math.max(.26, .85/r.diff); }
+  }
+
+  // Đạn người chơi
+  for(let i=r.bullets.length-1;i>=0;i--){
+    const b=r.bullets[i];
+    if(b.homing && (r.boss || r.enemies[0])){
+      const tgt = r.boss || r.enemies[0];
+      const a=Math.atan2(tgt.y-b.y,tgt.x-b.x);
+      b.vx+=Math.cos(a)*420*dt; b.vy+=Math.sin(a)*420*dt;
+    }
+    b.x+=b.vx*dt; b.y+=b.vy*dt;
+    if(b.y<-20||b.x<-20||b.x>W+20){ r.bullets.splice(i,1); continue; }
+    let remove=false;
+    for(let j=r.enemies.length-1;j>=0;j--){
+      const e=r.enemies[j];
+      if(Math.hypot(b.x-e.x,b.y-e.y)<e.r+5){
+        e.hp-=b.dmg; fx(b.x,b.y,b.col,3); remove=!b.pierce;
+        if(e.hp<=0){
+          r.score+=e.pts; r.runCoins+=e.coin; r.kills++; r.waveKills++;
+          fx(e.x,e.y,'#fb923c',11); beep(220,.09);
+          if(Math.random()<.2) r.pickups.push({x:e.x,y:e.y,t:Math.random()<.5?'hp':'coin'});
+          r.enemies.splice(j,1);
+          if(!r.boss && r.waveKills>=8+r.wave*3){
+            if(r.wave>=m.waveBoss) spawnBoss(r);
+            else { r.wave++; r.waveKills=0; toast('Wave '+r.wave); }
+          }
+        }
+        if(remove) break;
+      }
+    }
+    if(!remove && r.boss && Math.abs(b.x-r.boss.x)<r.boss.w/2 && Math.abs(b.y-r.boss.y)<r.boss.h/2){
+      r.boss.hp-=b.dmg; fx(b.x,b.y,'#fde047',3); remove=!b.pierce;
+      const pct = Math.max(0, r.boss.hp/r.boss.maxHp);
+      const nextPhase = Math.min(r.boss.maxPhases, Math.floor((1-pct)*r.boss.maxPhases)+1);
+      if(nextPhase>r.boss.phase){ r.boss.phase=nextPhase; toast(`Boss Giai Đoạn ${nextPhase}!`); }
+      if(r.boss.hp<=0){
+        r.score+=600; r.runCoins+=120; r.bosses++; shake=16;
+        fx(r.boss.x,r.boss.y,'#fb7185',32); r.boss=null;
+        if(r.mapKey==='final'){ finishRun(true); return; }
+        r.wave++; r.waveKills=0; toast('Hạ Boss! Qua Wave '+r.wave);
+      }
+    }
+    if(remove) r.bullets.splice(i,1);
+  }
+
+  // Kẻ địch & đạn địch
+  for(let i=r.enemies.length-1;i>=0;i--){
+    const e=r.enemies[i]; e.y+=e.spd*dt;
+    if(e.t==='bomber'){
+      e.shoot-=dt;
+      if(e.shoot<=0){ e.shoot=2.1; [-.3,0,.3].forEach(a=>r.eBullets.push({x:e.x,y:e.y+8,vx:Math.sin(a)*125,vy:Math.cos(a)*125})); }
+    }
+    if(Math.hypot(e.x-p.x,e.y-p.y)<e.r+10){ r.enemies.splice(i,1); hurtPlayer(r,18); continue; }
+    if(e.y>H+24) r.enemies.splice(i,1);
+  }
+
+  if(r.boss){
+    const b=r.boss;
+    if(b.y<b.ty) b.y+=50*dt;
+    else { b.x+=b.dir*(42+b.phase*14)*dt; if(b.x<46||b.x>W-46) b.dir*=-1; }
+    b.shoot-=dt;
+    if(b.shoot<=0 && b.y>=b.ty-4){
+      b.shoot = Math.max(.55, 1.35-b.phase*.18);
+      const n = 3 + b.phase*2;
+      for(let k=0;k<n;k++){
+        const a = Math.PI*.2 + (k/(n-1))*Math.PI*.6;
+        r.eBullets.push({x:b.x,y:b.y+b.h/2,vx:Math.cos(a)*135,vy:Math.sin(a)*135});
+      }
+    }
+    if(Math.abs(b.x-p.x)<b.w/2+8 && Math.abs(b.y-p.y)<b.h/2+8) hurtPlayer(r,25);
+  }
+
+  for(let i=r.eBullets.length-1;i>=0;i--){
+    const eb=r.eBullets[i]; eb.x+=eb.vx*dt; eb.y+=eb.vy*dt;
+    if(eb.y>H+16||eb.x<-16||eb.x>W+16){ r.eBullets.splice(i,1); continue; }
+    if(Math.hypot(eb.x-p.x,eb.y-p.y)<11){ r.eBullets.splice(i,1); hurtPlayer(r,14); }
+  }
+
+  for(let i=r.pickups.length-1;i>=0;i--){
+    const pk=r.pickups[i]; pk.y+=58*dt;
+    if(Math.hypot(pk.x-p.x,pk.y-p.y)<18){
+      if(pk.t==='hp'){ p.hp=Math.min(p.maxHp,p.hp+22); toast('+22 HP'); }
+      else { r.runCoins+=25; toast('+25🪙'); }
+      r.pickups.splice(i,1); continue;
+    }
+    if(pk.y>H+16) r.pickups.splice(i,1);
+  }
+
+  for(let i=r.fx.length-1;i>=0;i--){
+    const f=r.fx[i]; f.x+=f.vx*dt; f.y+=f.vy*dt; f.life-=dt;
+    if(f.life<=0) r.fx.splice(i,1);
+  }
+  if(shake>0) shake=Math.max(0,shake-28*dt);
+  syncHud();
+}
+
+function draw(){
+  const m = MAPS[run ? run.mapKey : save.map];
+  ctx.save();
+  if(shake>0) ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,m.bg1); g.addColorStop(1,m.bg2);
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+
+  // Nền pixel cuộn dọc
+  ctx.fillStyle=m.accent+'55';
+  for(let y=-H+bgScroll;y<H;y+=36){
+    for(let x=12;x<W;x+=48) ctx.fillRect(x,(y+x*3)%H,2,8);
+  }
+
+  if(run){
+    const r=run, p=r.player, hue=PLANES[save.equipped].hue;
+    r.pickups.forEach(pk=>{ ctx.fillStyle=pk.t==='hp'?'#34d399':'#fbbf24'; ctx.fillRect(pk.x-5,pk.y-5,10,10); });
+    r.bullets.forEach(b=>{ ctx.fillStyle=b.col; ctx.fillRect(b.x-2,b.y-6,4,10); });
+    r.enemies.forEach(e=>{
+      ctx.fillStyle = e.t==='bomber'?'#f97316':e.t==='fast'?'#38bdf8':e.t==='magnet'?'#a855f7':'#f43f5e';
+      ctx.fillRect(e.x-e.r,e.y-e.r,e.r*2,e.r*2);
+    });
+    if(r.boss){
+      const b=r.boss;
+      ctx.fillStyle='#be123c'; ctx.fillRect(b.x-b.w/2,b.y-b.h/2,b.w,b.h);
+      ctx.fillStyle='#fde047'; ctx.fillRect(b.x-16,b.y-6,32,12);
+    }
+    ctx.fillStyle='#fda4af';
+    r.eBullets.forEach(eb=>ctx.fillRect(eb.x-3,eb.y-3,6,6));
+
+    if(!(p.inv>0 && Math.floor(p.inv*18)%2===0)){
+      ctx.fillStyle=`hsl(${hue},85%,60%)`;
+      ctx.fillRect(p.x-10,p.y-12,20,24);
+      ctx.fillStyle='#e0f2fe'; ctx.fillRect(p.x-3,p.y-8,6,8);
+      if(p.shieldTimer>0){ ctx.strokeStyle='#34d399'; ctx.strokeRect(p.x-15,p.y-16,30,32); }
+    }
+    r.fx.forEach(f=>{ ctx.fillStyle=f.col; ctx.fillRect(f.x-2,f.y-2,4,4); });
+  }
+  ctx.restore();
+}
+
+function loop(now){
+  const dt = Math.min(.05,(now-lastT)/1000||.016);
+  lastT = now;
+  update(dt); draw();
+  requestAnimationFrame(loop);
+}
+
+// Sự kiện UI & điều khiển
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ activeTab=b.dataset.tab; renderMenu(); });
+document.getElementById('selMap').onchange = e=>{ save.map=e.target.value; persistSave(); };
+document.getElementById('selWeapon').onchange = e=>{ save.weapon=e.target.value; persistSave(); };
+
+document.getElementById('btnPlay').onclick = ()=>{
+  ensureAudio();
+  run = newRun(save.map, save.weapon);
+  mode='play'; setEngine(true); showScreen(''); syncHud();
+};
+document.getElementById('btnResumeSave').onclick = ()=>{
+  try{
+    const saved = JSON.parse(localStorage.getItem(RUN_KEY)||'null');
+    if(!saved) return;
+    ensureAudio(); run=saved; mode='play'; setEngine(true); showScreen(''); syncHud();
+  }catch{}
+};
+document.getElementById('btnPause').onclick = ()=>{
+  if(mode!=='play') return;
+  mode='pause'; setEngine(false);
+  localStorage.setItem(RUN_KEY, JSON.stringify(run));
+  showScreen('scrPause');
+};
+document.getElementById('btnCont').onclick = ()=>{ mode='play'; setEngine(true); showScreen(''); };
+document.getElementById('btnSaveQuit').onclick = ()=>{
+  localStorage.setItem(RUN_KEY, JSON.stringify(run));
+  mode='menu'; setEngine(false); renderMenu(); showScreen('scrMenu');
+};
+document.getElementById('btnRetry').onclick = ()=>{ run=newRun(save.map,save.weapon); mode='play'; setEngine(true); showScreen(''); };
+document.getElementById('btnMenu').onclick = ()=>{ mode='menu'; renderMenu(); showScreen('scrMenu'); };
+
+document.getElementById('skShield').onclick = ()=>useSkill('shield');
+document.getElementById('skBomb').onclick   = ()=>useSkill('bomb');
+document.getElementById('skOver').onclick   = ()=>useSkill('over');
+
+document.getElementById('btnAuto').onclick = e=>{
+  autoShoot=!autoShoot; e.target.classList.toggle('on',autoShoot);
+  e.target.textContent = autoShoot?'AUTO':'BẤM';
+};
+document.getElementById('btnSnd').onclick = e=>{
+  soundOn=!soundOn; e.target.classList.toggle('on',soundOn);
+  e.target.textContent = soundOn?'🔊':'🔇'; setEngine(mode==='play');
+};
+
+window.addEventListener('keydown', e=>{
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
+  keys.add(e.code);
+  if(e.code==='KeyP' && (mode==='play'||mode==='pause')) document.getElementById('btnPause').click();
+});
+window.addEventListener('keyup', e=>keys.delete(e.code));
+window.addEventListener('beforeunload', ()=>{ if(mode==='play'&&run) localStorage.setItem(RUN_KEY,JSON.stringify(run)); });
+
+function movePointer(clientX,clientY){
+  if(!run||mode!=='play') return;
+  const rect=canvas.getBoundingClientRect();
+  run.player.x = ((clientX-rect.left)/rect.width)*W;
+  run.player.y = ((clientY-rect.top)/rect.height)*H;
+}
+canvas.addEventListener('pointerdown', e=>{ ensureAudio(); pointerDown=true; movePointer(e.clientX,e.clientY); });
+canvas.addEventListener('pointermove', e=>{ if(pointerDown) movePointer(e.clientX,e.clientY); });
+window.addEventListener('pointerup', ()=>{ pointerDown=false; });
+
+renderMenu();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
