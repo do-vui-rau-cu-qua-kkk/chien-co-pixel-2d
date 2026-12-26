@@ -306,7 +306,7 @@ function renderMenu(){
     const items = [
       { title:`Nâng Sát Thương & Giáp (Lv.${save.upgDmg})`, cost:180*(save.upgDmg+1), fn:()=>{save.upgDmg++;} },
       { title:`Nâng Tốc Độ Bắn (Lv.${save.upgRate})`,   cost:160*(save.upgRate+1), fn:()=>{save.upgRate++;} },
-      { title:'Gói Tiền Nhỏ (+300🪙 miễn phí test)',    cost:0, fn:()=>{save.coins+=300;} }
+      { title:'Gói Tiền Nhỏ (+300000000🪙 miễn phí test)',    cost:0, fn:()=>{save.coins+=300000000} }
     ];
     items.forEach(it=>{
       const r = document.createElement('div'); r.className='row';
