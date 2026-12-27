@@ -32,6 +32,7 @@
   h1{font-size:22px;color:#7dd3fc;text-shadow:0 2px 0 #000}
   h2{font-size:15px;color:var(--gold)}
   .tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .mult-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11px}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px;display:flex;flex-direction:column;gap:5px;font-size:11px}
   .card .name{font-size:12px;font-weight:700;color:#bae6fd}
@@ -135,6 +136,7 @@
 <script>
 const SAVE_KEY = 'pixel_plane_v1_save';
 const RUN_KEY  = 'pixel_plane_v1_run';
+const UPG_MULTS = [1, 10, 20, 50, 100];
 
 const MAPS = {
   ocean:  { name:'Đại Dương',  bg1:'#06294a', bg2:'#0d5c8a', accent:'#38bdf8', waveBoss:3, phases:2, mult:1.0 },
@@ -151,7 +153,6 @@ const WEAPONS = {
   pierce:  { name:'Đạn xuyên',  cd:.24, dmg:15, color:'#f472b6' }
 };
 
-// 20 loại máy bay / skin: chỉ số cao tiền cao, chỉ số thấp tiền thấp
 const PLANES = Array.from({length:20}, (_, i) => {
   const tier = i + 1;
   const hp = 80 + i * 16;
@@ -181,7 +182,6 @@ function loadSave(){
 }
 function persistSave(){ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
 
-// Web Audio API (động cơ + súng + nổ)
 let actx=null, soundOn=true, engOsc=null, engGain=null;
 function ensureAudio(){
   if(!soundOn) return;
@@ -219,7 +219,7 @@ function toast(msg){
   clearTimeout(toast._t); toast._t = setTimeout(()=>toastEl.classList.remove('on'), 1500);
 }
 
-let mode = 'menu'; // menu | play | pause | over
+let mode = 'menu';
 let autoShoot = true, pointerDown = false;
 const keys = new Set();
 let bgScroll = 0, shake = 0, lastT = 0;
@@ -233,6 +233,12 @@ function planeStats(){
     atkMult: 1 + p.atk * 0.04 + save.upgDmg * 0.14,
     rateMult: 1 + save.upgRate * 0.12
   };
+}
+
+function upgradeCost(base, currentLv, levels){
+  // Tổng chi phí nâng cấp liên tiếp `levels` cấp: base * sum_{k=1..levels} (currentLv + k)
+  const sum = levels * (currentLv + 1) + (levels * (levels - 1)) / 2;
+  return base * sum;
 }
 
 function newRun(mapKey, weaponKey){
@@ -276,6 +282,8 @@ function showScreen(id){
 }
 
 let activeTab = 'hangar';
+let shopMult = 1;
+
 function renderMenu(){
   document.getElementById('mCoins').textContent = save.coins;
   document.getElementById('selMap').value = save.map;
@@ -303,20 +311,69 @@ function renderMenu(){
     });
   } else if(activeTab === 'shop'){
     body.className = 'list';
-    const items = [
-      { title:`Nâng Sát Thương & Giáp (Lv.${save.upgDmg})`, cost:180*(save.upgDmg+1), fn:()=>{save.upgDmg++;} },
-      { title:`Nâng Tốc Độ Bắn (Lv.${save.upgRate})`,   cost:160*(save.upgRate+1), fn:()=>{save.upgRate++;} },
-      { title:'Gói Tiền Nhỏ (+300000000🪙 miễn phí test)',    cost:0, fn:()=>{save.coins+=300000000} }
-    ];
-    items.forEach(it=>{
-      const r = document.createElement('div'); r.className='row';
-      r.innerHTML = `<span>${it.title}</span><button type="button">${it.cost?it.cost+'🪙':'Nhận'}</button>`;
-      r.querySelector('button').onclick = ()=>{
-        if(save.coins<it.cost) return toast('Thiếu tiền!');
-        save.coins-=it.cost; it.fn(); persistSave(); renderMenu(); beep(640,.1);
-      };
-      body.appendChild(r);
+
+    const multBar = document.createElement('div');
+    multBar.className = 'mult-bar';
+    multBar.innerHTML = '<span class="mut">Hệ số nâng:</span>';
+    UPG_MULTS.forEach(m=>{
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = `x${m}`;
+      btn.className = shopMult === m ? 'on' : '';
+      btn.onclick = ()=>{ shopMult = m; renderMenu(); };
+      multBar.appendChild(btn);
     });
+    body.appendChild(multBar);
+
+    const upgrades = [
+      {
+        label: 'Sát Thương & Giáp',
+        base: 180,
+        getLv: () => save.upgDmg,
+        apply: n => { save.upgDmg += n; }
+      },
+      {
+        label: 'Tốc Độ Bắn',
+        base: 160,
+        getLv: () => save.upgRate,
+        apply: n => { save.upgRate += n; }
+      }
+    ];
+
+    upgrades.forEach(u=>{
+      const lv = u.getLv();
+      const cost = upgradeCost(u.base, lv, shopMult);
+      const canAfford = save.coins >= cost;
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = `
+        <div>
+          <div><b>${u.label}</b> (Lv.${lv} → ${lv + shopMult})</div>
+          <div class="mut">Tổng phí x${shopMult}: <span class="gold">${cost}🪙</span></div>
+        </div>
+        <button type="button" ${canAfford ? '' : 'disabled'}>+${shopMult} Lv</button>`;
+      row.querySelector('button').onclick = ()=>{
+        if(save.coins < cost) return toast('Thiếu tiền!');
+        save.coins -= cost;
+        u.apply(shopMult);
+        persistSave();
+        renderMenu();
+        beep(640, .1);
+        toast(`Đã nâng ${u.label} +${shopMult} cấp!`);
+      };
+      body.appendChild(row);
+    });
+
+    const freeRow = document.createElement('div');
+    freeRow.className = 'row';
+    freeRow.innerHTML = `<span>Gói Tiền Nhỏ (+300000000🪙 miễn phí test)</span><button type="button">Nhận</button>`;
+    freeRow.querySelector('button').onclick = ()=>{
+      save.coins += 300000000;
+      persistSave();
+      renderMenu();
+      beep(640, .1);
+    };
+    body.appendChild(freeRow);
   } else if(activeTab === 'quests'){
     body.className = 'list';
     const qs = [
@@ -451,7 +508,6 @@ function update(dt){
   if(dx||dy){ const l=Math.hypot(dx,dy); p.x+=(dx/l)*st.p.spd*dt; p.y+=(dy/l)*st.p.spd*dt; }
   p.x=Math.max(14,Math.min(W-14,p.x)); p.y=Math.max(36,Math.min(H-44,p.y));
 
-  // Máy bay cảm từ hút nhẹ người chơi
   r.enemies.forEach(e=>{
     if(e.t==='magnet'){
       const a=Math.atan2(e.y-p.y,e.x-p.x);
@@ -471,7 +527,6 @@ function update(dt){
     if(r.spawnCd<=0){ spawnEnemy(r); r.spawnCd = Math.max(.26, .85/r.diff); }
   }
 
-  // Đạn người chơi
   for(let i=r.bullets.length-1;i>=0;i--){
     const b=r.bullets[i];
     if(b.homing && (r.boss || r.enemies[0])){
@@ -514,7 +569,6 @@ function update(dt){
     if(remove) r.bullets.splice(i,1);
   }
 
-  // Kẻ địch & đạn địch
   for(let i=r.enemies.length-1;i>=0;i--){
     const e=r.enemies[i]; e.y+=e.spd*dt;
     if(e.t==='bomber'){
@@ -573,7 +627,6 @@ function draw(){
   g.addColorStop(0,m.bg1); g.addColorStop(1,m.bg2);
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
 
-  // Nền pixel cuộn dọc
   ctx.fillStyle=m.accent+'55';
   for(let y=-H+bgScroll;y<H;y+=36){
     for(let x=12;x<W;x+=48) ctx.fillRect(x,(y+x*3)%H,2,8);
@@ -613,7 +666,6 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 
-// Sự kiện UI & điều khiển
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ activeTab=b.dataset.tab; renderMenu(); });
 document.getElementById('selMap').onchange = e=>{ save.map=e.target.value; persistSave(); };
 document.getElementById('selWeapon').onchange = e=>{ save.weapon=e.target.value; persistSave(); };
